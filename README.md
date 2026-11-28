@@ -11,14 +11,14 @@ A small, static, responsive informational site for the privately maintained Job 
 
 ## Deployment to GitHub Pages
 
-Publish **only this folder's contents** to the root of a new, dedicated **public** GitHub repository, e.g. `job-autoapply-site` (not the private main code repository). In that repository, go to **Settings → Pages → Build and deployment → Deploy from a branch → main / (root)**, then Save. GitHub gives an address resembling `https://r-gluk.github.io/job-autoapply-site/` after deployment. This URL is illustrative, not a verified live website.
+This repository is deployed from **Settings → Pages → Build and deployment → Deploy from a branch → main / (root)**. The website is static and does not need a custom deployment workflow.
 
-Use the exact live HTTPS URLs in Google OAuth Branding:
-- Homepage: `<published-base>/`
-- Privacy policy: `<published-base>/privacy.html`
-- Terms: `<published-base>/terms.html`
+Expected Pages URLs after successful deployment:
+- Homepage: https://r-gluk.github.io/job-autoapply-site/
+- Privacy Policy: https://r-gluk.github.io/job-autoapply-site/privacy.html
+- Terms: https://r-gluk.github.io/job-autoapply-site/terms.html
 
-Don't submit placeholder URLs to Google OAuth. If brand verification is required, Google may ask to prove domain ownership and to satisfy additional privacy-policy requirements. Publishing pages does not guarantee OAuth verification or fix an expired refresh token by itself.
+Before using the URLs in Google OAuth Branding, verify that all three pages return HTTP 200. Enabling Pages or having committed HTML files alone is not proof of a live site. Public website pages do not restore an expired OAuth refresh token.
 
 ## Personal-data publishing checklist
 
