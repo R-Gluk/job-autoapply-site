@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Private OAuth recovery | Job Autoapply</title>
+  <link rel="stylesheet" href="./styles.css">
+  <style>
+    body{min-height:100vh} main{max-width:760px;margin:5rem auto;padding:1.5rem}
+    .recovery-panel{background:#fff;border:1px solid #dedbee;border-radius:22px;padding:2rem;margin:1.25rem 0;box-shadow:0 8px 35px #28253f0c}
+    h1,h2,p,label{color:#28253f} h1{font-size:clamp(2rem,5vw,3rem)} h2{font-size:1.3rem;margin:0 0 1rem}
+    p{line-height:1.6} .recovery-panel label{display:block;font-weight:700;margin:1rem 0 .5rem}
+    textarea{width:100%;min-height:88px;resize:vertical;padding:12px;border:1px solid #a3a0bc;border-radius:10px;font:13px ui-monospace,monospace;background:#faf9ff;color:#28253f}
+    button{cursor:pointer;border:0;border-radius:12px;padding:.9rem 1.2rem;background:#6d64e9;color:#fff;font-weight:700;margin:.5rem .5rem .5rem 0}
+    button.secondary{background:#28253f} .note{color:#605a7c;font-size:.92rem} .hidden{display:none}
+    .warn{border-left:4px solid #fa805f;padding:.7rem 1rem;background:#fff4ee}
+    a{color:#5249bb}
+  </style>
+</head>
+<body>
+<main>
+  <p><a href="./">← Job Autoapply</a></p>
+  <h1>Private Google authorization recovery</h1>
+  <p>This page is for the application's owner only. It does not send authorization codes, encryption keys, or tokens to this website or any third party.</p>
+  <p class="warn"><strong>Use the same browser tab throughout.</strong> A temporary private decryption key is kept only in this tab's session. Do not paste the authorization code or refresh token into chat or public issues.</p>
+  <section class="recovery-panel" id="start">
+    <h2>1. Authorize with Google</h2>
+    <p>Authorize Drive and Sheets access for the existing Job Autoapply OAuth client. You may see an unverified-app warning.</p>
+    <button id="authorize">Start Google authorization</button>
+  </section>
+  <section class="recovery-panel hidden" id="details">
+    <h2>2. Transfer a short-lived code securely</h2>
+    <label for="auth-code">One-time authorization code</label>
+    <textarea id="auth-code" readonly spellcheck="false"></textarea>
+    <button type="button" id="copy-code">Copy authorization code</button>
+    <p class="note">In the private repository Actions secrets, set <code>GOOGLE_OAUTH_REAUTH_CODE</code> to this code. It expires quickly and can only be exchanged once.</p>
+    <label for="public-key">Temporary public encryption key (safe to share with GitHub Actions)</label>
+    <textarea id="public-key" readonly spellcheck="false"></textarea>
+    <button type="button" id="copy-key">Copy public key</button>
+    <p class="note">In the private GitHub Actions workflow “Recover owner Google OAuth”, paste this public key as the workflow input and start the run.</p>
+  </section>
+  <section class="recovery-panel">
+    <h2>3. Decrypt the receipt locally</h2>
+    <p>After the workflow completes, copy <code>ENCRYPTED_REFRESH_TOKEN=...</code> from its log. Paste only the text after the equals sign below. The private key never leaves this browser tab.</p>
+    <label for="encrypted-token">Encrypted refresh token</label>
+    <textarea id="encrypted-token" spellcheck="false" placeholder="Encrypted base64url receipt"></textarea>
+    <button id="decrypt" type="button">Decrypt in this browser</button>
+    <div id="token-area" class="hidden">
+      <label for="refresh-token">New refresh token</label>
+      <textarea id="refresh-token" readonly spellcheck="false"></textarea>
+      <button id="copy-refresh" type="button">Copy refresh token</button>
+      <p class="note">Immediately update the existing private GitHub Actions secret <code>GOOGLE_OAUTH_REFRESH_TOKEN</code>; then remove the temporary <code>GOOGLE_OAUTH_REAUTH_CODE</code> secret. Never add the token to a commit or issue.</p>
+    </div>
+  </section>
+  <p id="status" role="status" aria-live="polite"></p>
+</main>
+<script>
+(() => {
+  "use strict";
+  const CLIENT_ID = "98743475351-ik4aq71j2buivhukabjf1u1ijk3g8j65.apps.googleusercontent.com";
+  const REDIRECT_URI = "https://r-gluk.github.io/job-autoapply-site/oauth-reauthorize.html";
+  const prefix = "jobautoapply-oauth-";
+  const $ = id => document.getElementById(id);
+  const show = (id, yes) => $(id).classList.toggle("hidden", !yes);
+  const message = value => { $("status").textContent = value; };
+  const enc = bytes => {
+    let s = ""; for (const b of new Uint8Array(bytes)) s += String.fromCharCode(b);
+    return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  };
+  const dec = str => {
+    const s = atob(str.replace(/-/g, "+").replace(/_/g, "/"));
+    return Uint8Array.from(s, c => c.charCodeAt(0));
+  };
+  const copy = async id => { await navigator.clipboard.writeText($(id).value); message("Copied to clipboard."); };
+  $("copy-code").addEventListener("click", () => copy("auth-code").catch(() => message("Copy failed. Select the text manually.")));
+  $("copy-key").addEventListener("click", () => copy("public-key").catch(() => message("Copy failed. Select the text manually.")));
+  $("copy-refresh").addEventListener("click", () => copy("refresh-token").catch(() => message("Copy failed. Select the text manually.")));
+  $("authorize").addEventListener("click", async () => {
+    try {
+      const pair = await crypto.subtle.generateKey(
+        {name:"RSA-OAEP",modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:"SHA-256"},
+        true,["encrypt","decrypt"]
+      );
+      sessionStorage.setItem(prefix+"private",enc(await crypto.subtle.exportKey("pkcs8",pair.privateKey)));
+      sessionStorage.setItem(prefix+"public",enc(await crypto.subtle.exportKey("spki",pair.publicKey)));
+      const state = enc(crypto.getRandomValues(new Uint8Array(24)));
+      sessionStorage.setItem(prefix+"state",state);
+      const params = new URLSearchParams({
+        client_id:CLIENT_ID,redirect_uri:REDIRECT_URI,response_type:"code",
+        access_type:"offline",prompt:"consent",state,
+        scope:"https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/spreadsheets"
+      });
+      location.assign("https://accounts.google.com/o/oauth2/v2/auth?"+params.toString());
+    } catch(e) { message("Cannot create local encryption key: "+e.message); }
+  });
+  const params = new URLSearchParams(location.search);
+  if (params.has("code") || params.has("error")) {
+    const code = params.get("code");
+    const state = params.get("state");
+    history.replaceState(null,"",location.pathname);
+    if (!code || !state || state !== sessionStorage.getItem(prefix+"state")) {
+      message("Google authorization failed or state verification failed. Restart from this page.");
+    } else {
+      sessionStorage.removeItem(prefix+"state");
+      sessionStorage.setItem(prefix+"code",code);
+      $("auth-code").value = code;
+      $("public-key").value = sessionStorage.getItem(prefix+"public") || "";
+      show("details",true);
+      message("Google authorization received. Set the one-time code as a private GitHub Actions secret and run the recovery workflow immediately.");
+    }
+  } else if (sessionStorage.getItem(prefix+"code") && sessionStorage.getItem(prefix+"public")) {
+    $("auth-code").value = sessionStorage.getItem(prefix+"code");
+    $("public-key").value = sessionStorage.getItem(prefix+"public");
+    show("details",true);
+  }
+  $("decrypt").addEventListener("click", async () => {
+    try {
+      const raw = sessionStorage.getItem(prefix+"private");
+      if (!raw) throw Error("The local decryption key is unavailable. Use the original browser tab.");
+      const key = await crypto.subtle.importKey("pkcs8",dec(raw),{name:"RSA-OAEP",hash:"SHA-256"},false,["decrypt"]);
+      const text = $("encrypted-token").value.trim().replace(/^ENCRYPTED_REFRESH_TOKEN=/,"");
+      const token = await crypto.subtle.decrypt({name:"RSA-OAEP"},key,dec(text));
+      const refresh = new TextDecoder().decode(token);
+      if (!refresh.startsWith("1//")) throw Error("Unexpected token format; do not use.");
+      $("refresh-token").value = refresh;
+      show("token-area",true);
+      message("Decryption succeeded. Save the token in GitHub Actions secrets; keep it out of logs and chat.");
+    } catch(e) { message("Decryption failed: "+e.message); }
+  });
+})();
+</script>
+</body>
+</html>
